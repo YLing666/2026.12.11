@@ -544,7 +544,21 @@
       return;
     }
 
-    const sliceAngle = (Math.PI * 2) / pool.length;
+    const TWO_PI = Math.PI * 2;
+    const sliceAngle = TWO_PI / pool.length;
+    const outerSafeMargin = 24; // Keeps labels completely clear of outer pegs and 12-o'clock pointer
+    const innerSafeRadius = Math.max(46, size * 0.145); // Keeps labels clear of center "開抽!" button
+    const maxTextWidth = Math.max(46, radius - outerSafeMargin - innerSafeRadius);
+    const labelCenterRadius = innerSafeRadius + maxTextWidth * 0.52;
+
+    function fitLabelToWidth(text, maxWidth) {
+      if (ctx.measureText(text).width <= maxWidth) return text;
+      const chars = Array.from(text);
+      while (chars.length > 1 && ctx.measureText(chars.join("") + "…").width > maxWidth) {
+        chars.pop();
+      }
+      return chars.join("") + "…";
+    }
 
     pool.forEach((item, i) => {
       const start = state.wheelRotation + i * sliceAngle;
@@ -568,22 +582,40 @@
       ctx.lineWidth = 2;
       ctx.stroke();
 
-      // Label with guaranteed high-contrast foreground color
+      // Label with guaranteed high-contrast foreground color and upright orientation
+      const midAngle = start + sliceAngle / 2;
+      const normAngle = ((midAngle % TWO_PI) + TWO_PI) % TWO_PI;
+      const isLeftHalf = normAngle > Math.PI / 2 && normAngle < Math.PI * 1.5;
+
       ctx.save();
       ctx.translate(cx, cy);
-      ctx.rotate(start + sliceAngle / 2);
+      ctx.rotate(isLeftHalf ? midAngle + Math.PI : midAngle);
 
-      const fontSize = pool.length > 12 ? 12 : pool.length > 8 ? 13 : 14.5;
-      ctx.font = `700 ${fontSize}px "Noto Sans TC", sans-serif`;
+      const baseFontSize = pool.length > 12 ? 12 : pool.length > 6 ? 13 : 13.5;
       ctx.fillStyle = sliceStyle.fg;
-      ctx.textAlign = "right";
+      ctx.textAlign = "center";
       ctx.textBaseline = "middle";
 
-      const maxLabelLen = pool.length > 10 ? 6 : 8;
-      const cleanName = item.name.length > maxLabelLen ? item.name.slice(0, maxLabelLen - 1) + "…" : item.name;
-      const label = pool.length <= 10 ? `${item.emoji} ${cleanName}` : cleanName;
-
-      ctx.fillText(label, radius - 16, 0);
+      const tx = isLeftHalf ? -labelCenterRadius : labelCenterRadius;
+      if (pool.length <= 6) {
+        // Large wedges: stack emoji above full restaurant name, auto-scaling font down to 11.5px before truncating
+        ctx.font = `700 20px "Noto Sans TC", sans-serif`;
+        ctx.fillText(item.emoji || "🍽️", tx, -12);
+        let sizePx = baseFontSize;
+        ctx.font = `700 ${sizePx}px "Noto Sans TC", sans-serif`;
+        while (sizePx > 11.5 && ctx.measureText(item.name).width > maxTextWidth) {
+          sizePx -= 0.5;
+          ctx.font = `700 ${sizePx}px "Noto Sans TC", sans-serif`;
+        }
+        ctx.fillText(fitLabelToWidth(item.name, maxTextWidth), tx, 11);
+      } else {
+        ctx.font = `700 ${baseFontSize}px "Noto Sans TC", sans-serif`;
+        const withEmoji = `${item.emoji} ${item.name}`;
+        const rawLabel =
+          pool.length <= 10 && ctx.measureText(withEmoji).width <= maxTextWidth ? withEmoji : item.name;
+        const label = fitLabelToWidth(rawLabel, maxTextWidth);
+        ctx.fillText(label, tx, 0);
+      }
       ctx.restore();
     });
 

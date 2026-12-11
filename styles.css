@@ -466,7 +466,7 @@ body {
   position: relative;
   display: grid;
   place-items: center;
-  padding-top: 16px;
+  padding-top: 22px;
 }
 
 .wheel-pointer {
