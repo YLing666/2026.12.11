@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>今天午餐吃什麼？｜辦公室午餐抽籤機</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <a href="#main-content" class="skip-link">跳至主要抽籤區域</a>
+  <canvas id="confetti-canvas" class="confetti-canvas" aria-hidden="true"></canvas>
+  <div id="sr-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
+  <div class="app-shell">
+    <!-- Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badge" aria-hidden="true">🍱</div>
+        <div>
+          <h1 class="brand-title">今天午餐吃什麼？</h1>
+          <p class="brand-subtitle">辦公室終結選擇困難症專用抽籤機</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="date-pill" id="today-label" aria-label="今日日期"></div>
+        <button type="button" class="icon-btn" id="sound-toggle" aria-pressed="true">
+          <span class="sound-icon" id="sound-icon" aria-hidden="true">🔊</span>
+          <span class="btn-label" id="sound-label">音效開</span>
+        </button>
+        <button type="button" class="icon-btn" id="share-btn">
+          <span aria-hidden="true">🔗</span>
+          <span class="btn-label">分享名單</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="main-grid" id="main-content" tabindex="-1">
+      <!-- Left: Interactive Draw Stage -->
+      <section class="stage-card" aria-labelledby="stage-heading">
+        <h2 id="stage-heading" class="sr-only">午餐抽籤舞台</h2>
+
+        <div class="stage-header">
+          <div class="mode-switcher" role="tablist" aria-label="選擇抽籤模式">
+            <button
+              type="button"
+              class="mode-tab is-active"
+              role="tab"
+              aria-selected="true"
+              aria-controls="mode-wheel-panel"
+              data-mode="wheel"
+              id="tab-wheel"
+            >
+              <span aria-hidden="true">🎡</span> 幸運大轉盤
+            </button>
+            <button
+              type="button"
+              class="mode-tab"
+              role="tab"
+              aria-selected="false"
+              aria-controls="mode-lots-panel"
+              tabindex="-1"
+              data-mode="lots"
+              id="tab-lots"
+            >
+              <span aria-hidden="true">🎋</span> 辦公室求籤筒
+            </button>
+          </div>
+          <div class="pool-summary" id="pool-summary" aria-live="polite">
+            符合候選 <strong id="active-count">0</strong> 家
+          </div>
+        </div>
+
+        <!-- Quick Filters Bar -->
+        <div class="filter-strip" role="region" aria-label="餐廳快速篩選">
+          <div class="filter-group" role="group" aria-labelledby="cat-filter-label">
+            <span class="filter-label" id="cat-filter-label">分類</span>
+            <div class="chip-row" id="category-filters"></div>
+          </div>
+          <div class="filter-row-bottom">
+            <div class="filter-group" role="group" aria-labelledby="price-filter-label">
+              <span class="filter-label" id="price-filter-label">預算</span>
+              <div class="chip-row" id="price-filters">
+                <button type="button" class="chip is-active" data-price="all" aria-pressed="true">不限</button>
+                <button type="button" class="chip" data-price="$" aria-pressed="false">$ 平價</button>
+                <button type="button" class="chip" data-price="$$" aria-pressed="false">$$ 適中</button>
+                <button type="button" class="chip" data-price="$$$" aria-pressed="false">$$$ 犒賞</button>
+              </div>
+            </div>
+            <label class="toggle-pill" for="avoid-recent-toggle">
+              <input type="checkbox" id="avoid-recent-toggle" />
+              <span class="toggle-track" aria-hidden="true"></span>
+              <span class="toggle-text">避開近期 3 筆吃過</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Desktop 15-inch Split Workspace: Visual Stage + Action/Result -->
+        <div class="stage-workspace">
+          <div class="stage-visual-col">
+            <!-- Mode 1: Spin Wheel -->
+            <div
+              class="stage-body"
+              id="mode-wheel-panel"
+              role="tabpanel"
+              aria-labelledby="tab-wheel"
+            >
+              <div class="wheel-stage">
+                <div class="wheel-pointer" id="wheel-pointer" aria-hidden="true">
+                  <svg viewBox="0 0 44 52" width="40" height="48">
+                    <path d="M22 50 L4 16 C1 9 6 2 14 2 L30 2 C38 2 43 9 40 16 Z" fill="#C23B22" stroke="#1E1712" stroke-width="3" stroke-linejoin="round" />
+                    <circle cx="22" cy="15" r="5" fill="#FAF6F0" />
+                  </svg>
+                </div>
+                <div class="wheel-frame">
+                  <canvas
+                    id="wheel-canvas"
+                    width="440"
+                    height="440"
+                    role="img"
+                    aria-label="辦公室午餐候選轉盤"
+                  ></canvas>
+                  <button type="button" class="wheel-center-btn" id="wheel-center-btn" aria-label="點擊開始轉動午餐轉盤">
+                    <span>開抽!</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Mode 2: Bamboo Lots (求籤筒) -->
+            <div
+              class="stage-body is-hidden"
+              id="mode-lots-panel"
+              role="tabpanel"
+              aria-labelledby="tab-lots"
+            >
+              <div class="lots-stage">
+                <div class="lots-glow" aria-hidden="true"></div>
+                <button
+                  type="button"
+                  class="lots-cylinder-wrap"
+                  id="lots-cylinder"
+                  aria-label="點擊搖動辦公室求籤筒抽籤"
+                >
+                  <!-- Popping winning stick -->
+                  <span class="winning-stick" id="winning-stick" aria-hidden="true">
+                    <span class="stick-stamp">上上籤</span>
+                    <span class="stick-name" id="stick-name-preview">祈願中</span>
+                  </span>
+
+                  <!-- Static decorative sticks inside cylinder -->
+                  <span class="sticks-bundle" aria-hidden="true">
+                    <span class="bamboo-stick s1"></span>
+                    <span class="bamboo-stick s2"></span>
+                    <span class="bamboo-stick s3"></span>
+                    <span class="bamboo-stick s4"></span>
+                    <span class="bamboo-stick s5"></span>
+                    <span class="bamboo-stick s6"></span>
+                    <span class="bamboo-stick s7"></span>
+                  </span>
+
+                  <!-- Cylinder body -->
+                  <span class="cylinder-rim" aria-hidden="true"></span>
+                  <span class="cylinder-body" aria-hidden="true">
+                    <span class="cylinder-plaque">
+                      <span class="plaque-top">午間靈籤</span>
+                      <span class="plaque-main">食神指路</span>
+                    </span>
+                  </span>
+                  <span class="cylinder-base" aria-hidden="true"></span>
+                </button>
+                <p class="lots-hint" id="lots-hint">點擊籤筒或右側按鈕開始搖籤！</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Action + Result Column -->
+          <div class="stage-control-col">
+            <div class="draw-actions">
+              <button type="button" class="primary-draw-btn" id="primary-draw-btn">
+                <span class="btn-emoji" id="draw-btn-emoji" aria-hidden="true">🎯</span>
+                <span id="draw-btn-text">轉動幸運大轉盤！</span>
+              </button>
+              <p class="shortcut-tip">
+                提示：也可以直接按鍵盤 <kbd>Space</kbd> 快速抽籤
+              </p>
+            </div>
+
+            <!-- Inline Result Card -->
+            <div class="result-card is-empty" id="result-card" aria-live="polite" aria-atomic="true">
+              <div class="result-placeholder" id="result-placeholder">
+                <div class="placeholder-icon" aria-hidden="true">🍽️</div>
+                <p class="placeholder-title">還沒決定今天吃什麼嗎？</p>
+                <p class="placeholder-sub">設定好上方篩選條件後，點擊抽籤按鈕交給命運安排！</p>
+              </div>
+              <div class="result-content is-hidden" id="result-content">
+                <div class="result-top-row">
+                  <span class="fortune-badge" id="result-fortune">大吉 · 宜加蛋</span>
+                  <span class="result-meta" id="result-meta">飯麵主食 · $$</span>
+                </div>
+                <div class="result-main">
+                  <span class="result-emoji" id="result-emoji" aria-hidden="true">🍜</span>
+                  <div class="result-text-wrap">
+                    <h3 class="result-name" id="result-name">紅燒牛肉麵</h3>
+                    <p class="result-note" id="result-note"></p>
+                  </div>
+                </div>
+                <div class="result-cta-row">
+                  <button type="button" class="btn-confirm" id="confirm-eat-btn">
+                    <span aria-hidden="true">✅</span> 就決定吃這個！
+                  </button>
+                  <button type="button" class="btn-reroll" id="reroll-exclude-btn">
+                    <span aria-hidden="true">🙅</span> 今天不想，換一家
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Menu Manager & History -->
+      <aside class="sidebar-panel" aria-labelledby="sidebar-heading">
+        <h2 id="sidebar-heading" class="sr-only">午餐名單與吃過紀錄管理</h2>
+
+        <div class="panel-tabs" role="tablist" aria-label="名單與紀錄切換">
+          <button
+            type="button"
+            class="panel-tab is-active"
+            role="tab"
+            aria-selected="true"
+            aria-controls="panel-menu"
+            data-panel="menu"
+            id="panel-tab-menu"
+          >
+            <span aria-hidden="true">📋</span> 午餐名單 <span class="count-badge" id="total-count-badge">0</span>
+          </button>
+          <button
+            type="button"
+            class="panel-tab"
+            role="tab"
+            aria-selected="false"
+            aria-controls="panel-history"
+            tabindex="-1"
+            data-panel="history"
+            id="panel-tab-history"
+          >
+            <span aria-hidden="true">🕒</span> 吃過紀錄 <span class="count-badge" id="history-count-badge">0</span>
+          </button>
+        </div>
+
+        <!-- Menu Tab -->
+        <div
+          class="panel-body"
+          id="panel-menu"
+          role="tabpanel"
+          aria-labelledby="panel-tab-menu"
+        >
+          <!-- Add Single Restaurant Form -->
+          <form class="add-form" id="add-restaurant-form" aria-label="新增餐廳表單">
+            <div class="add-form-row">
+              <label for="input-name" class="sr-only">餐廳或餐點名稱</label>
+              <input
+                type="text"
+                id="input-name"
+                class="text-input"
+                placeholder="新增餐廳或餐點（例：巷口乾麵）"
+                maxlength="30"
+                required
+                autocomplete="off"
+              />
+              <button type="submit" class="btn-add">新增</button>
+            </div>
+            <div class="add-form-options">
+              <div>
+                <label for="input-category" class="sr-only">餐點分類</label>
+                <select id="input-category" class="select-input">
+                  <option value="飯麵主食">飯麵主食</option>
+                  <option value="日韓料理">日韓料理</option>
+                  <option value="健康輕食">健康輕食</option>
+                  <option value="異國風味">異國風味</option>
+                  <option value="鍋物湯品">鍋物湯品</option>
+                  <option value="速食輕餐">速食輕餐</option>
+                </select>
+              </div>
+              <div>
+                <label for="input-price" class="sr-only">預算價位</label>
+                <select id="input-price" class="select-input">
+                  <option value="$">$ 100元內</option>
+                  <option value="$$" selected>$$ 100-200元</option>
+                  <option value="$$$">$$$ 200元以上</option>
+                </select>
+              </div>
+              <div class="note-field">
+                <label for="input-note" class="sr-only">備註資訊</label>
+                <input
+                  type="text"
+                  id="input-note"
+                  class="text-input"
+                  placeholder="備註（步行5分 / 內用 / 外送）"
+                  maxlength="40"
+                  autocomplete="off"
+                />
+              </div>
+            </div>
+          </form>
+
+          <!-- Toolbar -->
+          <div class="list-toolbar">
+            <div class="toolbar-left">
+              <button type="button" class="text-btn" id="select-all-btn">全選</button>
+              <button type="button" class="text-btn" id="deselect-all-btn">全不選</button>
+              <button type="button" class="text-btn" id="open-bulk-btn">批次匯入</button>
+            </div>
+            <button type="button" class="text-btn danger" id="reset-defaults-btn">
+              重設預設
+            </button>
+          </div>
+
+          <!-- Restaurant List -->
+          <ul class="restaurant-list" id="restaurant-list" aria-label="午餐候選清單"></ul>
+        </div>
+
+        <!-- History Tab -->
+        <div
+          class="panel-body is-hidden"
+          id="panel-history"
+          role="tabpanel"
+          aria-labelledby="panel-tab-history"
+        >
+          <div class="history-header">
+            <p class="history-desc">確認「就決定吃這個」後會記錄在這裡，開啟「避開近期吃過」即可避免連吃！</p>
+            <button type="button" class="text-btn danger" id="clear-history-btn">清空紀錄</button>
+          </div>
+          <ul class="history-list" id="history-list" aria-label="歷史抽籤紀錄"></ul>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Bulk Import Modal -->
+  <dialog
+    class="modal-dialog"
+    id="bulk-modal"
+    aria-labelledby="bulk-modal-title"
+    aria-describedby="bulk-modal-desc"
+  >
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="bulk-modal-title">批次匯入辦公室口袋名單</h3>
+        <button type="button" class="modal-close" id="close-bulk-modal" aria-label="關閉批次匯入視窗">✕</button>
+      </div>
+      <p class="modal-desc" id="bulk-modal-desc">每行輸入一家餐廳名稱（也可以用逗號或頓號分隔），系統會自動加入候選清單。</p>
+      <label for="bulk-textarea" class="sr-only">餐廳清單輸入框</label>
+      <textarea
+        id="bulk-textarea"
+        class="bulk-textarea"
+        rows="7"
+        placeholder="例：&#10;八方雲集&#10;梁社漢排骨&#10;樓下自助餐&#10;大戶屋&#10;摩斯漢堡"
+      ></textarea>
+      <div class="modal-options">
+        <label class="checkbox-label" for="bulk-replace-checkbox">
+          <input type="checkbox" id="bulk-replace-checkbox" />
+          <span>取代現有名單（不勾選則為追加）</span>
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" id="cancel-bulk-btn">取消</button>
+        <button type="button" class="btn-primary-sm" id="confirm-bulk-btn">匯入名單</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Toast notification -->
+  <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
